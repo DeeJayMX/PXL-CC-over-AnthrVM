@@ -1225,6 +1225,25 @@ rafraîchi. Un chiffre qui ne bouge pas quand ce qu'il mesure a bougé ne dit ri
 ni dans l'autre. Le témoin est `/context`.
 À retenir du calcul : 280000 = 300000 − 20000, et le seuil 257600 = 92 % de 280000.
 
+> **AJOUT du 05/12, 01h30 CET — ce que `/context` a montré APRÈS, et qui tranche deux « non mesuré ».**
+> Relevé d'Eliott vers 01h27, donc après le retrait du clone (01h21) :
+>
+> | | `/context` 1 (≈ 01h10) | `/context` 2 (≈ 01h27) |
+> |---|---|---|
+> | fenêtre | 300 k | **300 k** — le réglage à 1000000 (fichiers écrits à 01h14) n'est PAS appliqué |
+> | notes d'`urban-trail-2026` | 62 k | **62 k, toujours listées** alors que le fichier n'existe plus |
+> | notes de ce dépôt-ci | 5,6 k | **5,8 k** : la retouche faite entre les deux relevés est bien relue |
+>
+> Ordre des faits : retouche des notes et des réglages (01h14) → compaction → retrait du clone
+> (01h21) → second relevé. Et `uptime -s` comme `ps -o lstart` datent la VM et le processus
+> `claude` de **01h02:28**, donc d'AVANT le changement de réglage.
+> ⇒ **Lu ainsi** (⚠️ une seule observation de chaque) : les fichiers de notes sont rechargés à la
+> compaction, pas à chaque requête — un fichier retiré reste donc compté jusqu'à la suivante ;
+> la fenêtre de compaction, elle, n'a pas été relue à la compaction : elle est celle du démarrage
+> du processus. ⚠️ SUPPOSÉ : elle sera relue à son prochain démarrage (reprise de la VM), ou par
+> un nouveau `/autocompact 1m` maintenant qu'aucun fichier ne porte plus 300000.
+> Même geste à 01h28 pour `pxl-ledmatrix` (4,7 k de notes), même contrôle, même résultat.
+
 ---
 
 ## 5. Outillage préinstallé
