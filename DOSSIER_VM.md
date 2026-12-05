@@ -1197,6 +1197,36 @@ Trois choses apprises, et la troisième est la vraie leçon :
 
 ---
 
+### 4 ter. Détacher un dépôt d'une session en marche — **mesuré le 05/12/2026, 01h21 CET**
+
+Demande d'Eliott : retirer `urban-trail-2026` (renommé `PXL-GFX` le 30/10 : un seul dépôt, un seul
+clone) de la session, parce que son fichier de notes pesait **62 k jetons sur 102,3 k** de notes
+chargées à chaque requête (relevé de `/context`, 219,1 k / 300 k).
+
+| Ce qu'on cherche | Résultat |
+|---|---|
+| un outil qui retire une source | **aucun** : la session n'a que `add_repo` et `register_repo_root` |
+| ce que dit la doc de l'environnement | *« A session's repositories are chosen when it starts »* |
+| retirer le clone du disque (`rm -rf`, après contrôle : toutes branches poussées, 0 remise, 0 fichier non suivi ni ignoré, HEAD local = HEAD distant) | ✅ fait, le dossier n'existe plus |
+| la liste `session_context.sources` de `get_session`, relue APRÈS | **inchangée** : `urban-trail-2026` y figure toujours |
+
+⇒ **Deux choses distinctes** : le *clone* (ce qui charge les notes, et qu'on peut ôter de
+l'intérieur) et la *source de la session* (fixée à sa naissance). ⚠️ SUPPOSÉ, non mesuré : un
+conteneur reconstruit reclonerait la source — un détachement définitif, c'est une session neuve
+ouverte sans ce dépôt. ⚠️ Non mesuré non plus : à quel moment la session relit ses fichiers de
+notes (le gain se lit dans `/context`, côté utilisateur).
+
+🔴 **`get_session` n'est pas un témoin de la fenêtre de compaction.** Après le passage de
+`autoCompactWindow` de 300000 à 1000000 (les trois fichiers de réglages relus : 1000000 partout,
+aucune variable d'environnement qui la fixe — seule `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=92`), il
+rendait encore `effective_window: 280000`, `max_tokens: 300000`. Mais `used_tokens: 254451` et
+`after_boundary` étaient **identiques avant et après une compaction** : le relevé n'avait pas été
+rafraîchi. Un chiffre qui ne bouge pas quand ce qu'il mesure a bougé ne dit rien, ni dans un sens
+ni dans l'autre. Le témoin est `/context`.
+À retenir du calcul : 280000 = 300000 − 20000, et le seuil 257600 = 92 % de 280000.
+
+---
+
 ## 5. Outillage préinstallé
 
 | Présent | Absent (et ce qu'on fait à la place) |
