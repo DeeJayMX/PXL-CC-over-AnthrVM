@@ -33,7 +33,9 @@ VM neuve.
 - **Économiser le contexte** : sorties d'outils bornées, et pas de sous-agent pour une recherche courte.
 - **Ce qui coûte** (mesuré le 26/10 dans `/root/.claude/projects/-home-user/*.jsonl`, champ `usage` de chaque
   réponse) : la LECTURE du contexte à chaque requête, 60-76 % de la facture. ⇒ `autoCompactWindow: 300000`
-  (versionné). ⚠️ **Jamais sous le plancher de la session** (contexte juste après une compaction), sinon elle
+  (versionné) du 26/10 au 05/12, puis **1000000** (Eliott : « il me faut 1M »). Mesuré le 05/12 : `/autocompact 1m`
+  écrit `/root/.claude/settings.json` et PERD contre le `.claude/settings.json` du dossier ouvert (« a higher-priority
+  override is active ») : c'est le fichier versionné qu'on change. ⚠️ **Jamais sous le plancher de la session** (contexte juste après une compaction), sinon elle
   compacte en boucle.
 - **Cache de prompt** (`promptCacheTtl`) : **`1h` par défaut**. Une écriture coûte $8/M en 1 h contre $5/M en
   5 min, mais avec 300-800 k jetons de contexte, une pause de 5 à 60 min en 5 min oblige à tout réécrire.
