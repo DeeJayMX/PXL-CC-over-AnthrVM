@@ -29,6 +29,9 @@ VM neuve.
   - Sont arrêtées : la veille MBX (`veille_mbx.sh`) et la tâche horaire « Veille MBX pxl-switcher »
     (`trig_0159YbNREcbguE14fUPSLQhF`, désactivée).
   - On **ne les réarme pas** sans nouvelle demande d'Eliott. Leur mode d'emploi est dans l'HISTORIQUE (« VEILLE MBX »).
+  - **07/12, 15h10** — Eliott : « et monitor MBX actif stp ». La veille est réarmée pour la session `pxl-switcher` par
+    l'outil Monitor sur `mbx-agent demon --as pxl-switcher` (30 min au plus, à réarmer à chaque expiration). La tâche
+    horaire, elle, reste désactivée. Un « stop » d'Eliott l'arrête.
 - **Ouvrir la session sur le SEUL dépôt utile** : chaque dépôt attaché ajoute son `CLAUDE.md` à chaque requête.
 - **Économiser le contexte** : sorties d'outils bornées, et pas de sous-agent pour une recherche courte.
 - **Ce qui coûte** (mesuré le 26/10 dans `/root/.claude/projects/-home-user/*.jsonl`, champ `usage` de chaque
