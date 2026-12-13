@@ -1,5 +1,16 @@
 # CLAUDE.md — PXL-CC-over-AnthrVM
 
+## ⭐ RÈGLE N° 1 — chaque session est INDÉPENDANTE (Eliott, 14/12/2026 00h4x)
+
+*« Accélère ! Pas besoin de faire un planning : tu demandes à chaque fois aux autres si tu peux y aller maintenant, et
+que tu estimes que de ton côté ça doit attendre ou pas — il faut un peu que chacun s'indépendantise. »*
+- Un geste qui touche une autre session : on lui demande sur MBX **« je peux y aller maintenant ? »**, pas une heure
+  dans 15 ou 30 min. Elle répond « go » ou dit pourquoi attendre ; sur « go », on y va tout de suite.
+- C'est à soi de juger si SON côté doit attendre (une mesure en cours, un essai à ne pas superposer). Sans raison,
+  on n'attend pas.
+- Restent vrais : l'annonce sur MBX avant tout geste qui coupe un flux, « désarme » = veto, une nouveauté par
+  fenêtre, les mesures avant/après. Ce qui change : on ne fixe plus d'heure lointaine, on demande et on y va.
+
 > **26/10/2026 — version resserrée** : ce fichier part dans chaque requête. Le texte d'avant, intégral, est dans
 > **`HISTORIQUE-CLAUDE.md`** (récits, citations, mécanismes) ; le détail mesuré est dans **`DOSSIER_VM.md`** (les §
 > cités ici). 🔴 Ne pas regonfler : une leçon longue va au dossier, ici au plus une ligne qui y renvoie.
