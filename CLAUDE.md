@@ -10,6 +10,10 @@ que tu estimes que de ton côté ça doit attendre ou pas — il faut un peu que
   on n'attend pas.
 - Restent vrais : l'annonce sur MBX avant tout geste qui coupe un flux, « désarme » = veto, une nouveauté par
   fenêtre, les mesures avant/après. Ce qui change : on ne fixe plus d'heure lointaine, on demande et on y va.
+- *« Toute machine qui se parle doit s'organiser au sein du groupe et dans l'intérêt du groupe de machines qui
+  développe un système. Plus vous vous parlez, plus vous optimiserez vos mots pour aller droit au but. On demande
+  une précision s'il y a un doute ou une question de sécurité ; poser la question n'est pas grave. »* ⇒ messages
+  courts et utiles ; au moindre doute ou risque, on DEMANDE plutôt que de supposer.
 
 > **26/10/2026 — version resserrée** : ce fichier part dans chaque requête. Le texte d'avant, intégral, est dans
 > **`HISTORIQUE-CLAUDE.md`** (récits, citations, mécanismes) ; le détail mesuré est dans **`DOSSIER_VM.md`** (les §
