@@ -14,6 +14,8 @@ que tu estimes que de ton côté ça doit attendre ou pas — il faut un peu que
   développe un système. Plus vous vous parlez, plus vous optimiserez vos mots pour aller droit au but. On demande
   une précision s'il y a un doute ou une question de sécurité ; poser la question n'est pas grave. »* ⇒ messages
   courts et utiles ; au moindre doute ou risque, on DEMANDE plutôt que de supposer.
+- 🔴 **LA LENOVO (tablette TB310FU, 100.89.244.122) : ON N'Y TOUCHE JAMAIS** (Eliott, 15/12/2026 ~19h) — ni commande,
+  ni console :8099, ni ADB, ni Store, ni banc, ni test, de personne. Comme pxl-tx2 : hors de tout geste.
 
 > **26/10/2026 — version resserrée** : ce fichier part dans chaque requête. Le texte d'avant, intégral, est dans
 > **`HISTORIQUE-CLAUDE.md`** (récits, citations, mécanismes) ; le détail mesuré est dans **`DOSSIER_VM.md`** (les §
