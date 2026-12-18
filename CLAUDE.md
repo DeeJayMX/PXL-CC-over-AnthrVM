@@ -14,6 +14,13 @@ que tu estimes que de ton côté ça doit attendre ou pas — il faut un peu que
   développe un système. Plus vous vous parlez, plus vous optimiserez vos mots pour aller droit au but. On demande
   une précision s'il y a un doute ou une question de sécurité ; poser la question n'est pas grave. »* ⇒ messages
   courts et utiles ; au moindre doute ou risque, on DEMANDE plutôt que de supposer.
+- ⭐ **LEÇON (18/12/2026, Eliott) — dans SA juridiction, on agit direct.** J'avais annoncé une pose sur pxl-tx pour
+  dans 12 min, alors que personne n'attendait rien : *« pourquoi t'attends ? on accélère. »* La marche, dans l'ordre :
+  **(1)** vérifier que rien ne dépend de ce qu'on va toucher ; **(2)** demander aux autres sur MBX si ça les dérange ;
+  **(3)** agir TOUT DE SUITE. On ne redemande pas à Eliott quand le geste est rétrogradable (sauvegarde ou GitHub,
+  vérifié). Pareil pour répondre aux autres : on répond et on agit, sans heure lointaine. ⚠️ Annuler une attente déjà
+  armée : tuer aussi ses moitiés DISTANTES par PID (un `ssh … until … ; mv …` survit à la mort de son côté local — le
+  18/12 il aurait écrasé la sauvegarde de l'encodeur).
 - 🔴 **LA LENOVO (tablette TB310FU, 100.89.244.122) : ON N'Y TOUCHE JAMAIS** (Eliott, 15/12/2026 ~19h) — ni commande,
   ni console :8099, ni ADB, ni Store, ni banc, ni test, de personne. Comme pxl-tx2 : hors de tout geste.
 
