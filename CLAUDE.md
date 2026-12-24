@@ -197,6 +197,9 @@ Détaillé dans `DOSSIER_VM.md` §4 et §7 — les pièges qui coûtent le plus 
   lieu d'échouer, AVANT et APRÈS concordant alors sur l'empreinte de `{}`.
   ⚠️ **Sur un desk en service : empreinte des deux compositions avant, commande, empreinte après.**
   Un `ok:true` sans changement est indiscernable d'une commande qui a marché.
+- ⭐⭐ **MBX : le service du VPS, dépôt PXL-MBX** (24/12, § 3 octies). `mbx_dire.sh` et `mbx_veille.sh` ne sont plus que des
+  renvois. Une session cloud se branche seule par `mbx-agent brancher --auto` ; Eliott la nomme sur sa page. Un message relance
+  une VM éteinte : `claude -p "…" --cloud session_…`.
 - **Chromium** : contexte sécurisé obligatoire (`http://127.0.0.1:<port>`, pas `about:blank`),
   et Chromium hérite de `HTTPS_PROXY` ⇒ `proxy: {server: 'direct://'}`. Binaire stable :
   `/opt/pw-browsers/chromium` (lien symbolique — ne pas versionner la révision). Ne pas lancer

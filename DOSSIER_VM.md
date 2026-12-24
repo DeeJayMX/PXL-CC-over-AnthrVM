@@ -1202,6 +1202,25 @@ Tailscale**. Le contrôle décisif est sur le nœud cible : `tailscale debug net
 
 ---
 
+## 3 octies. ⭐⭐ Réveiller une VM éteinte, et la rebrancher seule (mesuré le 24/12/2026)
+
+*Le § 3 quinquies décrit la veille du 22/08 ; elle visait le relais de pxl-tx, qui a arrêté MBX le 31/10. Ce qui suit la
+remplace. Le code est dans PXL-MBX (2.7.1 à 2.9.0), et `mbx_dire.sh` / `mbx_veille.sh` y renvoient.*
+
+- ⭐ **Un message relance une VM éteinte** [mesuré] : `claude -p "…" --cloud session_…`, depuis une machine connectée par
+  `claude auth login`. Session archivée puis désarchivée : VM démarrée à 15h17:44, message traité à 15h17:46. Désarchiver seul
+  ne la démarre pas. Le jeton de `claude setup-token` est refusé pour les sessions cloud (message du programme lui-même).
+- ⭐ **De bout en bout** [mesuré, 17h06] : Eliott écrit sur sa page MBX, VM démarrée à 17h06:57, message lu à 17h07:10, tunnel
+  remonté par le crochet.
+- ⚠️ **Ce message ressemble à un message tapé.** Rien ne le distingue dans le texte ; seul le journal de la session porte
+  `turnOrigin: sdk` au lieu de `human` (champs non documentés).
+- ⚠️ **`~/.claude/settings.json` est lu quel que soit le dossier ouvert**, contrairement au `.claude/` de ce dépôt (piège du
+  30/08). Un `settings.json` posé EN COURS de session y a pris effet sans redémarrage [mesuré].
+- **Le nom d'une session** : `CLAUDE_CODE_REMOTE_SESSION_ID` (`cse_X`, la même que `session_X`). MBX garde la correspondance avec
+  les boîtes ; `mbx-agent brancher --auto` la demande au démarrage.
+- **Le coût** : la doc officielle ne compte pas la VM à part, seulement les tokens. Archiver n'économise donc rien. Un réveil
+  au-delà d'une heure retraite tout le contexte (cache expiré).
+
 ## 4. ⭐ GitHub : deux couches d'application, et ce qu'elles refusent
 
 Il n'y a **pas de `gh` CLI**. Deux chemins seulement, et **ils n'ont pas les mêmes droits** :
