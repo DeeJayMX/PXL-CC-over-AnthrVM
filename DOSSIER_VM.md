@@ -1221,6 +1221,16 @@ remplace. Le code est dans PXL-MBX (2.7.1 à 2.9.0), et `mbx_dire.sh` / `mbx_vei
 - **Le coût** : la doc officielle ne compte pas la VM à part, seulement les tokens. Archiver n'économise donc rien. Un réveil
   au-delà d'une heure retraite tout le contexte (cache expiré).
 
+### ⭐ Ajout du 26/12/2026 — ce qu'une session cloud peut savoir de sa fenêtre de compactage
+
+- ⭐ **`claude -p "/autocompact" --model <modèle> </dev/null` la dit** [mesuré, Claude Code 2.1.358] : 1 s, 0 token, 0 $, aucune question
+  posée au modèle. Opus 5.6 : « 800k tokens (from settings) » (le `/autocompact 800k` tapé dans la session) ; Fable 5.2 et Sonnet 5.6 :
+  « 1m tokens (default for this model) ». ⚠️ stdin fermé : le premier essai, stdin ouvert, n'a rien rendu en 50 s [cause supposée].
+- ⚠️ **La ligne d'état (`statusLine`) n'est pas lancée dans une session cloud** [mesuré : posée dans `~/.claude/settings.json`, deux réponses
+  plus tard, rien ; session non redémarrée]. Cause supposée : pas de terminal à dessiner. Sur le Mac du bureau, elle l'est.
+- **Seuil réel** : 400k → 367 000 ; 800k → 717 600, soit (800k − 20k) × 92 % (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=92` dans la VM) [mesuré].
+- Les crochets reçoivent la taille de la fenêtre (`context_window.context_window_size`, 1 000 000 ici) [mesuré]. MBX s'en sert depuis la 2.37.0.
+
 ## 4. ⭐ GitHub : deux couches d'application, et ce qu'elles refusent
 
 Il n'y a **pas de `gh` CLI**. Deux chemins seulement, et **ils n'ont pas les mêmes droits** :
