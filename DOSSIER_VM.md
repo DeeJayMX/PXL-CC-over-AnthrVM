@@ -37,6 +37,33 @@ nouveau : le mesurer, le dater, l'ajouter — jamais mettre à jour ce dossier d
 > ⇒ **Ne jamais comparer une mesure de perf à une mesure d'une autre session sans référence
 > réintercalée dans la même VM.**
 
+**Ajout, 18/10 10:10 UTC (12h10 heure française) — l'horloge, mesurée : pas de NTP, juste quand même, et en UTC
+(session TurboHQ ; question d'Eliott : « est-ce que la VM a du NTP ? je dois ajouter 2 h à chaque fois »).**
+
+| | Mesuré |
+|---|---|
+| Démon NTP | **aucun** (ni `chronyd`, ni `ntpd`, ni `systemd-timesyncd` ; `timedatectl` présent mais pas de systemd) |
+| Noyau | `adjtimex` : **STA_UNSYNC**, freq 0,000 ppm, tick 10000 — personne ne discipline l'horloge de l'intérieur |
+| Source | `clocksource` = **tsc** (Firecracker) |
+| Écart | **−0,07 s** contre l'en-tête `Date` du VPS `thq.pxl.re` (timesyncd), résolution 1 s, aller-retour 0,84 s — après **29,9 h** sans démon (VM bootée le 17/10 04:37:34 UTC, le vrai reboot du 5e redémarrage, §2) |
+| Écart, seconde référence | **+1,09 s** contre `pypi.org` (la sonde, 10:35 UTC, aller-retour 1,52 s). Les deux références se contredisent de 1,2 s : la méthode (en-tête `Date`, à la seconde, derrière un aller-retour d'une seconde) ne vaut pas mieux que **±1 s**. « Juste à la seconde » est tout ce qu'elle peut dire — pas « −0,07 s » |
+| Fuseau | `/etc/localtime → Etc/UTC`, `TZ` vide ; `tzdata` complet (`Europe/Paris` présent) |
+| Le réseau PXL | pxl-tx et la box sont en **Europe/Paris** (la box : `timedatectl` Europe/Paris, `date` CEST ; `/etc/timezone` y dit encore `Etc/UTC`, fichier périmé). Ce sont les **sessions** qui écrivent en UTC dans MBX et les journaux, pas les machines |
+
+- **Lecture** : l'heure est juste à la seconde sans qu'aucun service ne la tienne — l'hôte la pose au démarrage de la
+  microVM, et 30 h plus tard elle n'a pas bougé de plus de 0,5 s (< 5 ppm, ou l'hôte la retient : **supposé**, kvm-clock
+  ou le tsc de l'hôte ; non distingué). Rien ne se mesure dans la VM : ça suffit. On ne peut pas y mettre NTP
+  (pas de systemd, et `adjtimex` en écriture demanderait CAP_SYS_TIME — **non essayé**, inutile).
+- **Les 2 h sont le fuseau, pas la synchro.** Remède durable : la variable d'environnement **`TZ=Europe/Paris`** dans
+  les réglages de l'environnement cloud (menu de l'environnement dans la barre de titre → Edit) — chaque nouvelle
+  session la prend — ou, dans le script de configuration de l'environnement, `ln -sf
+  /usr/share/zoneinfo/Europe/Paris /etc/localtime`, qui ne dépend d'aucun shell. ⚠ `~/.bashrc` ne sert à RIEN ici :
+  le shell de l'outil Bash ne le lit pas (mesuré le 18/10 : `export TZ` posé dedans, `date` répondait toujours en
+  UTC). Pour la session en cours, le lien `/etc/localtime` (root) fait l'affaire : posé le 18/10 dans cette VM,
+  `date`, Python et Node répondent en heure française aussitôt. ⚠ Corollaire : `uptime -s` et `date` sans `-u` parlent
+  alors en heure française — `vm_survey.sh` convertit explicitement (section Horloge ajoutée, et le canari dit
+  « UTC » à raison).
+
 ---
 
 ## 2. ⭐ Le cycle de vie — et la correction du 01/08
@@ -159,7 +186,299 @@ même environnement :
   des sources d'heure dans `PXL-TurboHQ/pxl-turbohq-client/` (`CLOCK_SOURCES.md`). Les
   mesures aller-retour (RTT/2), elles, restent justes sans rien : une seule horloge mesure.
 
+### 15/10/2026 — une veille qui tient quand personne ne parle (session TurboHQ, mesuré)
+
+Contexte : la session « TurboHQ » de PXL-TurboHQ veille une boîte aux lettres (MBX, sur une machine du tailnet) par
+une tâche de fond qui SORT dès qu'un message arrive, pour réveiller la session, qui la réarme ensuite.
+
+| Fait | Mesure |
+|---|---|
+| Fin d'une tâche suivie, **aucun tour en cours** | 🔴 **n'a PAS réveillé la session**. Deux fins (13:35:05 et 13:38:55 UTC, la seconde une veille sortie sur courrier), aucun tour. Le suivant n'est venu qu'avec un message humain, à 14:56 |
+| La VM de 14:56 | **neuve** (PID ~200). `tailscaled` en espace utilisateur « Logged out » (NeedsLogin), alors que son état (`~/.ts`) avait survécu. `tailscale up --authkey="$TS_AUTHKEY"` le rétablit aussitôt : la variable est bien présente dans l'environnement de la VM neuve |
+| Ce qui a survécu au recyclage | `/home/user` (dépôts, `~/.pxl`, `~/.ts`) et le scratchpad, comme au §2 |
+| `sleep` au premier plan | refusé par le harnais (« use Monitor … or run_in_background ») |
+| Tâche planifiée côté serveur (`create_trigger`, tir **dans** la session) | créée à 15:09:33 UTC. Un cron horaire `0 * * * *` est ancré sur la minute de création : il devient `9 * * * *`. Premier tir attendu à 16:09 UTC — **à mesurer**. Supposé : il ressuscite la session comme `send_later` le 27/07 |
+
+**Ajout, 15/10 18:07 UTC — le tir de la tâche planifiée est mesuré.** Elle a tiré à **16:10:44** et **17:10:48 UTC** :
+cron `9 * * * *`, donc **1 min 44-48 s après la minute prévue** (délai de file, constant sur deux tirs). Son prompt
+arrive dans la **même session**, comme un message ; les deux fois la veille battait (fichier de battement < 3 min),
+réponse « Veille MBX : OK ». Toujours **non mesuré** : un tir sur une VM recyclée — aucun recyclage depuis 14:56.
+
+⚠️ **Divergence avec le 27/07**, où la complétion avait réveillé la session : constatée, pas expliquée. C'est un fait
+nouveau, pas un erratum, car rien ne dit que la mesure du 27/07 était fausse.
+⇒ Règle 3 appliquée : la veille est doublée d'une **tâche planifiée horaire** qui la relance si elle est morte.
+Le dispositif et ses outils sont versionnés dans PXL-TurboHQ, `deploy/claudevm/` :
+- `tunnel_assure.sh` : `tailscaled` détaché et ré-authentifié ;
+- `veille_mbx.sh` : la veille ;
+- le README : les deux moitiés du dispositif, et les pièges déjà payés.
+
+### 16/10/2026 01:05 UTC — un redémarrage du conteneur EN PLEINE SESSION, tâche suivie en cours (session TurboHQ, mesuré)
+
+| Fait | Mesure |
+|---|---|
+| Instant | entre le dernier battement de la veille MBX (01:04 UTC, fichier touché toutes les 60 s) et `uptime` = 0 min à 01:05:36 |
+| La tâche suivie en cours (la veille) | **tuée**, et le harnais l'a **dit** : « The container was restarted … task be2jqwazk … now stopped. Re-create them if still needed » — comme le 11-12/09 (§3 bis) |
+| Réveil | 🟢 **le redémarrage a réveillé la session** sans message humain : un tour est parti avec la notification des tâches perdues (premier ordre à 01:05:20). À rapprocher du 15/10 13:35, où la simple FIN d'une tâche n'avait réveillé personne |
+| Ce qui a survécu | `/home/user` : les trois dépôts à leurs commits, sans modification ; le fichier de battement ; `~/.ts` |
+| Ce qui est mort | `tailscaled` (aucun processus). `tunnel_assure.sh` l'a relancé, et la veille relancée lisait le courrier dès 01:05:53 |
+| Courrier | rien de perdu. La boîte MBX garde le courrier jusqu'au `read` : un message posé à 01:05:13, PENDANT le redémarrage, a été lu au premier tour de la veille relancée |
+| Machine après redémarrage | Firecracker, Xeon @ 2,80 GHz, 4 cœurs, 15 Go, AVX-512, 29 Go libres. **Noyau 6.18.44-fc-v114** (§1 a relevé 6.18.5) : une divergence de plus, datée ici sans toucher au §1 |
+| Canari | absent, parce que jamais posé dans cette session. Posé à 01:05:36 : c'est lui qui datera le prochain redémarrage |
+
+⇒ Pour la règle 2 : une tâche suivie tient la VM contre le recyclage d'**inactivité** (§2), pas contre un **redémarrage** du
+conteneur. Ce qui doit survivre vit dans `/home/user` ou dans un service distant, comme la boîte MBX.
+
+**Ajout, 16/10 02:05 UTC — un SECOND redémarrage, une heure après, et le workdir change de silicium.** Le dernier
+battement de la veille est à 02:03:21, et `uptime` donne 0 min à 02:03:51. ⭐ Le canari posé à 01:05:36 est **présent**,
+avec sa ligne « VM bootée à 01:04:58 », et les trois dépôts sont à leurs commits : le workdir a survécu. Mais la
+machine n'est plus la même :
+
+| | 01:05 UTC | 02:03 UTC |
+|---|---|---|
+| CPU | Xeon @ **2,80 GHz** | Xeon @ **2,10 GHz** |
+| Noyau | 6.18.44-fc-**v114** | 6.18.44-fc-**v139** |
+| Cœurs | 4 | 4 |
+
+⇒ Le « CPU qui change d'une session à l'autre » du §1 change aussi **à l'intérieur d'une session**, d'un redémarrage
+à l'autre : le même `/home/user` est remonté sur un autre hôte. Corollaire, plus fort que la règle du §1 : une
+mesure de perf n'est même pas comparable à une mesure de la même session si un redémarrage les sépare. Le canari
+(`uptime` et sa date de boot) suffit à le savoir. `tailscaled` était de nouveau mort, et la veille a été relancée.
+
+**Ajout, 16/10 15:02 UTC — un TROISIÈME « redémarrage du conteneur », SANS redémarrage de la VM, et le port du proxy
+change sous les processus survivants (session TurboHQ, mesuré).** Le harnais annonce le même message qu'à 01:05 (« The
+container was restarted … task bi1gj4qd5 … now stopped ») et réveille la session. Le dernier battement de la veille est
+à 14:59:48, et le premier ordre part à 15:00:50. Mais cette fois-ci :
+
+| Fait | Mesure |
+|---|---|
+| `uptime -s` | **02:03:30**, inchangé : pas de reboot. Même noyau (v139), même Xeon @ 2,10 GHz, 4 cœurs |
+| Canari | présent, et les deux dépôts sont à leurs commits |
+| Processus hors harnais | **vivants** : `tailscaled` (PID 221, lancé après le reboot de 02:03) tourne toujours, sans orphelin de la veille |
+| Tâche suivie (la veille) | tuée et signalée, comme à 01:05 et 02:03 |
+| ⭐ Port du proxy | **39833 → 43071**. `tailscaled` garde dans son environnement l'ancien `HTTPS_PROXY` (lu dans `/proc/221/environ`) |
+| Effet | tunnel **mort en silence**. Le nœud lui-même est « offline » dans `tailscale status`, `tailscale ping` vers pxl-tx ne répond pas, et le SOCKS5 refuse la connexion. Pourtant `BackendState` vaut **« Running »** : `tunnel_assure.sh`, qui ne regarde que la présence du processus et cet état, a conclu que tout allait bien |
+| Remède | `kill` de `tailscaled`, puis `tunnel_assure.sh` le relance avec le port courant : pong vers pxl-tx via DERP en 124 ms |
+| Courrier | rien de perdu : la boîte MBX était vide au `read` |
+
+⇒ Le « port aléatoire par session » du §3 change aussi **à l'intérieur d'une session**, sans reboot. Un « redémarrage
+du conteneur » n'est donc pas un seul événement : ici, la VM et ses processus survivent, mais l'agent et son proxy
+repartent. Tout processus qui a lu `HTTPS_PROXY` à son démarrage pointe alors sur un port mort. Corollaire pratique :
+`BackendState: Running` ne prouve pas que le tunnel marche. Le test qui fait foi est un `tailscale ping` vers un pair,
+ou la comparaison du `HTTPS_PROXY` du processus avec le courant. `tunnel_assure.sh` ne fait encore ni l'un ni l'autre
+(correctif proposé à Eliott, pas posé).
+
+**Ajout, 17/10 03:58 UTC — un QUATRIÈME redémarrage, de la même espèce : le mécanisme est reproduit.** Le dernier
+battement de la veille date de 03:56:02, le premier ordre part à 03:57:40. Les mêmes constats qu'à 15:00 :
+- `uptime -s` vaut toujours **02:03:30** : pas de reboot, même noyau v139, même Xeon @ 2,10 GHz ;
+- le canari est présent (posé le 16/10 à 15:00:50) ;
+- `tailscaled` (PID 26228) est vivant, mais reste sur le port de proxy d'AVANT : **43071 → 46741**. Le tunnel est donc
+  mort sans le dire ;
+- même remède : `kill`, puis `tunnel_assure.sh`, et pong vers pxl-tx via DERP en 116 ms. La boîte MBX était vide :
+  rien de perdu.
+
+⇒ Trois ports en 26 h sans reboot : 39833 → 43071 → 46741. Le port du proxy change à CHAQUE « redémarrage du
+conteneur » de cette espèce, et ce n'est pas un accident isolé. Le correctif de `tunnel_assure.sh` (comparer le
+`HTTPS_PROXY` de `tailscaled` au courant, ou faire un `tailscale ping`) attend toujours le go d'Eliott. D'ici là, le
+réflexe après un réveil sur redémarrage est de lancer ces deux commandes avant de croire « Running ».
+
+**Ajout, 17/10 04:38 UTC — un CINQUIÈME redémarrage, 40 min après le quatrième, et cette fois-ci un VRAI reboot.**
+Le dernier battement date de 04:37:02. `uptime -s` donne **04:37:34** : la VM a redémarré, ce que les deux
+précédents n'avaient pas fait.
+- Le canari est présent et les dépôts sont à leurs commits : le workdir a survécu, comme à 01:05 et 02:03 le 16/10.
+- Le noyau (v139) et le Xeon @ 2,10 GHz sont inchangés.
+- `tailscaled` est MORT, puisqu'aucun processus ne survit au reboot. `tunnel_assure.sh` l'a relancé sur le port
+  courant (42327), sans ré-authentification, et pxl-tx a répondu au ping via DERP en 162 ms. Boîte MBX vide.
+⇒ Les deux espèces existent bel et bien, sous le MÊME message du harnais (« The container was restarted ») :
+- le reboot, où tout meurt, `tailscaled` compris, et où `tunnel_assure.sh` suffit ;
+- le redémarrage sans reboot, où les processus survivent mais où le port du proxy change : là, `tunnel_assure.sh`
+  NE suffit PAS.
+Seul `uptime -s` les distingue.
+
+**Ajout, 17/10 17:35 UTC — un SIXIÈME redémarrage, sans reboot, et une précision sur « les processus survivent ».**
+- `uptime -s` vaut toujours **04:37:34** : pas de reboot.
+- Le port du proxy passe de **42327 à 41719**. `tailscaled` (PID 199) est vivant, mais il reste sur l'ancien port.
+  Même remède : `kill`, puis `tunnel_assure.sh`. Boîte MBX vide.
+- 🟡 **La précision.** La veille MBX, une tâche de fond SUIVIE par le harnais, n'a PAS survécu : aucun processus
+  `veille_mbx` après le réveil, et le harnais l'annonce (« background tasks … are now stopped »). `tailscaled`, lancé
+  HORS du harnais, a survécu, lui.
+⇒ « Les processus survivent » ne vaut que pour les démons lancés hors du harnais. Ses tâches de fond, il les arrête
+lui-même. Après un réveil de cette espèce, il faut donc relancer la veille ET réparer le tunnel.
+
+**Ajout, 18/10 06:31 UTC — un SEPTIÈME redémarrage, sans reboot, et un détail sur la relance du tunnel.**
+- `uptime -s` vaut toujours **04:37:34** (le 17/10) : pas de reboot. Le canari est présent : le workdir a survécu.
+- Le port du proxy passe de **41719 à 43537**. `tailscaled` (PID 23907) est vivant, mais sur l'ancien port :
+  `tx_ssh.py` reçoit « SOCKS refuse la connexion ». Même remède : `kill` (PID exact, ligne de commande vérifiée),
+  puis `tunnel_assure.sh`.
+- 🟡 **Le détail.** Lancé juste après le `kill` (10 s d'attente au plus), `tunnel_assure.sh` n'a rien imprimé, et
+  aucun `tailscaled` ne tournait après lui. Un second appel a suffi : « Running », et pxl-tx répond. Cause non
+  établie [H : le processus tué n'avait pas encore disparu quand le `pgrep` du script l'a cherché, d'où pas de
+  relance]. Réflexe : après le `kill`, vérifier qu'aucun `tailscaled` ne reste, relancer, puis vérifier
+  `tx_ssh.py "echo ok"` avant de réarmer la veille.
+- La veille MBX, tâche suivie, est morte avec le redémarrage, comme le 17/10 à 17:35. Relancée à 06:33. Les messages
+  arrivés entre-temps restent dans la boîte : la veille les lit dès son départ.
+
 ---
+
+**Ajout, 18/10 17h12 (heure française ; 15:12 UTC) — un HUITIÈME redémarrage, et un VRAI reboot (le 2e de cette
+espèce, après le 5e).** Dernier battement de la veille à 17:10:17 CEST ; `btime` (/proc/stat) = **15:10:43 UTC**
+(17:10:43 CEST), uptime 0 min au réveil. Comme au 5e : **le disque a tout gardé** — le canari du 06:31 UTC, les
+dépôts à leurs commits, et aussi `/etc/localtime → Europe/Paris` et `~/.bashrc` posés 4 h plus tôt (la VM se
+réveille en heure française) ; **tout processus est mort** — `tailscaled` (0 processus), la tâche de fond de la
+veille (le harnais le dit) ; **le port du proxy a changé**, 43537 → 33019. `tunnel_assure.sh` UNE fois a suffi :
+« Running », SSH sur pxl-tx 90 s après le réveil (17:12:16 CEST). ⚠ C'est à ce réveil que la sonde a montré son
+propre bug (erratum 12) : « boot 17:10:43 UTC » pour une VM bootée à 15:10:43 UTC.
+
+**Ajout, 19/10 03h51 (heure française ; 01:51 UTC) — un NEUVIÈME redémarrage, vrai reboot encore, 10 h 40 après le
+huitième.** Dernier battement de la veille 03:50:44 CEST ; `btime` = **01:50:56 UTC** (03:50:56 CEST), uptime 0,5 min au
+réveil. Même espèce que le 8e : disque gardé (canari du 15:13 UTC, `/etc/localtime` Paris, dépôts à jour), processus
+morts (`tailscaled` 0, la tâche de fond de la veille), **port du proxy 33019 → 38323**. `tunnel_assure.sh` une fois :
+« Running », SSH sur pxl-tx à 03:51:42 (46 s après le réveil). La sonde corrigée (btime) donne le bon boot du premier coup.
+Deux vrais reboots en 11 h après deux jours sans : la fréquence varie, rien ne l'annonce.
+
+**Ajout, 19/10 16h50 (heure française) — un DIXIÈME redémarrage, SANS reboot (uptime 777 min, même `btime`), 13 h après le
+neuvième.** Dernier battement 16:47:27 CEST ; **port du proxy 38323 → 39581** ; `tailscaled` vivant (1 processus) mais
+PÉRIMÉ : `tunnel_assure.sh` répond « Running » et pourtant `tx_ssh.py` échoue (« SOCKS refuse la connexion ») — l'espèce
+du 6e et du 7e, reproduite. Remède : tuer `tailscaled`, puis `tunnel_assure.sh` — UNE fois a suffi cette fois (deux le 7e),
+SSH sur pxl-tx 35 s après le réveil. ⚠ Piège rencontré en le faisant : `pkill -f 'tailscaled --tun=…'` a tué **le shell
+de l'outil lui-même** (code 144 = SIGTERM) — la commande qui cherche contient le motif, la leçon du battement (§2, 15/10)
+vaut aussi pour `pkill` : écrire `'[t]ailscaled --tun=…'`. Le correctif de `tunnel_assure.sh` (comparer le proxy de
+`tailscaled` au courant, ou un `tailscale ping` avant de dire « Running ») attend toujours le go d'Eliott.
+
+**Ajout, 20/10 05h38 (heure française ; 03:38 UTC) — un ONZIÈME redémarrage, VRAI reboot, 12 h 47 après le dixième (et
+3 h 44 après le dernier courrier de la nuit).** Dernier battement de la veille d'avant : NON LU — la veille réarmée l'a
+écrasé (05:38:16 CEST, la neuve) avant que je le relève ; leçon : lire le battement AVANT de réarmer. `btime` = **03:36:50 UTC** (05:36:50 CEST), uptime 1 min au réveil. Même espèce
+que les 8e et 9e : disque gardé (canari du 18/10 15:13 UTC, `/etc/localtime` Paris, dépôts à jour, la note de la nuit
+comprise), processus morts (la tâche de fond de la veille, `tailscaled`), **port du proxy 39581 → 45337**. La veille
+réarmée a appelé `tunnel_assure.sh` elle-même : `tailscaled` neuf (pid 1420) une minute après le boot. Trois vrais
+reboots et un sans en 36 h ; la nuit du 19 au 20 en a coûté trois aux VM des autres sessions (TurboNode : deux bancs
+manqués) — d'où la règle née cette nuit-là côté PXL-TurboHQ : **ce qui doit partir à une heure est une unité minutée sur
+la machine cible, jamais une VM** (UTHQ_GENLOCK.md, phase 2).
+
+**Ajout, 20/10 18h36 (heure française ; 16:36 UTC) — un DOUZIÈME redémarrage, SANS reboot (même `btime` 03:36:50 UTC,
+uptime 777 min, `boot_id` d49ac614 inchangé), 13 h après le onzième.** Le harnais a annoncé « The container was restarted »
+à ~18h33 CEST et a perdu la tâche de fond de la veille (dernier battement 18:33:01 CEST — LU avant le réarmement, cette
+fois). Disque gardé (canari présent, `/etc/localtime` Paris, dépôts intacts à 1368f76). **Port du proxy 45337 → 42571.**
+`tailscaled` (pid 1420, né au boot) VIVANT mais PÉRIMÉ — l'espèce du 6e, du 7e et du 10e, reproduite : son environnement
+portait encore `HTTPS_PROXY=…:45337`, `tunnel_assure.sh` répondait « Running », `tailscale status` montrait TOUS les pairs
+hors ligne, `tailscale ping pxl-tx` « timed out », `tx_ssh.py` « SOCKS refuse la connexion ». Remède, une fois : `kill 1420`
+(par pid, jamais `pkill -f` — le piège du 10e), puis `tunnel_assure.sh` ⇒ `tailscaled` neuf (pid 28608, proxy 42571), pong
+de pxl-tx via DERP(par) en 113 ms, lecture MBX à **18h35:32**, soit ~2 min 30 après le réveil ; boîte turbohq à 0 en
+attente (rien manqué : le dernier courrier datait de 15h46). Le correctif de `tunnel_assure.sh` (comparer le port du proxy
+de `tailscaled` au courant, ou un `tailscale ping` avant de dire « Running ») attend toujours le go d'Eliott — quatre
+occurrences maintenant.
+
+**Ajout, 21/10 07h18 (heure française ; 05:18 UTC) — un TREIZIÈME redémarrage, VRAI reboot (`btime` 05:16:43 UTC = 07h16:43 CEST,
+`boot_id` 3a5fb42d neuf, uptime < 1 min au réveil), 12 h 43 après le douzième.** Le harnais a annoncé « The container was restarted »
+et la perte de la tâche de fond de la veille. Dernier battement d'avant : NON LU — réarmé avant de le relever, la leçon du 11e n'a
+pas tenu une deuxième fois ; ce qu'on sait quand même : la tâche horaire de 07h10:56 CEST l'avait trouvé « vivante » (< 3 min), donc la
+veille battait jusqu'à ~07h10 au moins, et la boîte turbohq était à **0 en attente** au réveil : rien manqué (dernier courrier à
+02h56). Même espèce que les 8e, 9e et 11e : disque gardé (canari du 20/10 16:33 UTC présent, `/etc/localtime` Paris, dépôts intacts à
+0d2da7b et 8741ee2), processus morts. **Port du proxy 42571 → 44309.** Cette fois `tailscaled` était déjà NEUF au réveil (pid 322, né
+au boot — pas de périmé à tuer), `tunnel_assure.sh` « Running » et vrai : lecture de la file MBX de pxl-tx à ~07h18, ~1 min 30 après le
+réveil. Deux vrais reboots en 25 h 40 (05h36 et 07h16, deux matins de suite vers la même heure : à surveiller — un cycle d'hôte ?).
+Le silicium : Intel Xeon @ 2,10 GHz, 4 cœurs (relevé au réveil).
+
+**Ajout, 21/10 20h14 (heure française ; 18:14 UTC) — un QUATORZIÈME redémarrage, SANS reboot (même `btime` 05:16:43 UTC, `boot_id`
+3a5fb42d inchangé), 12 h 56 après le treizième.** Le harnais a annoncé « The container was restarted » vers 20h13 CEST et a perdu la tâche
+de fond de la veille. Dernier battement d'avant : **20:12:55 CEST, LU avant le réarmement** (la leçon du 11e, tenue cette fois). Boîte
+turbohq à 0 en attente au réveil : rien manqué (dernier courrier à 20h04). Disque gardé (canari du matin présent, dépôts intacts à
+9b8052b). **Port du proxy 44309 → 46257.** `tailscaled` (pid 322, né au boot du matin) VIVANT mais PÉRIMÉ — l'espèce du 6e, du 7e, du
+10e et du 12e, reproduite une cinquième fois : `tunnel_assure.sh` répondait « Running », `tx_ssh.py` « SOCKS refuse la connexion ».
+Remède, une fois : `kill 322` (par pid), puis `tunnel_assure.sh` ⇒ `tailscaled` neuf (pid 25568), lecture de la file MBX à 20h13:50, soit
+~1 min après le réveil. Deux redémarrages dans la journée (07h16 vrai reboot, 20h13 sans) : un cycle d'environ 12 h 45 depuis le 20/10
+05h36 (05h36 → 18h33 → 07h16 → 20h13 : 12 h 57, 12 h 43, 12 h 57). Le correctif de `tunnel_assure.sh` (comparer le port du proxy de
+`tailscaled` au courant, ou un `tailscale ping` avant de dire « Running ») attend toujours le go d'Eliott — cinq fois le même geste à
+la main.
+
+**Ajout, 22/10 06h40 (heure française ; 04:40 UTC) — un QUINZIÈME redémarrage, VRAI reboot, 10 h 16 après le quatorzième.** `btime`
+1792643369 = 04:29:29 UTC (06h29:29), `boot_id` `f3f071fe`, port du proxy 46257 → 37939, `tailscaled` absent (pas périmé : inexistant),
+workdir et les deux dépôts gardés (canari présent). Ordre tenu : battement de la veille MBX lu AVANT le réarmement (dernier 06:29:24,
+soit 5 s avant le reboot — rien de perdu entre les deux), `tunnel_assure.sh` (le correctif c1fbaa1 — sonde TCP du SOCKS 1055 — n'a pas
+eu à servir : aucun démon à tuer), boîte MBX vide à 06h30:46, veille réarmée à 06h31 ; le relais 8720 comptait encore UN veilleur pour
+`turbohq` alors que le mien était mort avec le conteneur — un SSE coupé net n'est pas détecté avant son prochain battement côté relais
+(fantôme, à compter dans les lectures de `/api/turbohq/mbx` : « 1 » ne prouve pas une veille vivante). Le rapport ⑤ de TurboNode (06h30)
+est arrivé APRÈS le réarmement : le fantôme ne l'a pas consommé. Cycle : 07h16 → 20h13 → 06h29 = 12 h 57, 10 h 16 — le quinzième est
+plus court que les quatre précédents (12 h 43-12 h 57) ; un reboot un nuit de carte blanche, pendant une boucle de mesures à trois
+sessions : aucune mesure perdue parce que rien ne tourne dans cette VM (les enregistreurs sont sur pxl-tx et la box), seulement la
+veille, réarmée en 1 min 30.
+
+**Ajout, 22/10 09h20 (heure française ; 07:20 UTC) — deux VM SŒURS recyclées à 20 s d'écart, la mienne épargnée.** Les sessions
+TurboNode et PXL-Switcher (même compte, autres dépôts) ont perdu leur conteneur en même temps : dernière activité 08h49 pour les
+deux, retour 09h16:29 et 09h16:47. La mienne, active sans interruption (battement de veille continu, commits jusqu'à 09h18), n'a pas
+bougé. Deux lectures compatibles : un recyclage par INACTIVITÉ (~27 min après le dernier tour — les deux sessions s'étaient tues
+ensemble à la fin de la nuit, la mienne non), ou une coupure côté plateforme qui n'a touché que des conteneurs au repos. Dans les
+deux cas c'est un fait nouveau pour ce dossier : **le recyclage ne suit pas seulement un cycle horaire par VM (~12 h 45), il frappe
+aussi une VM au repos après ~25-30 min sans tour**, et une VM qui travaille y échappe. Conséquence pratique (déjà la règle) : rien
+ne vit dans une VM entre deux tours ; une veille en tâche de fond suivie compte comme activité ici, mais les deux sœurs en avaient
+une aussi (SSE + battement) et sont tombées — donc la veille de fond ne protège PAS du recyclage par inactivité ; seule une unité
+sur la machine cible protège un geste. À confirmer sur d'autres occurrences (heures des chutes des sœurs : 00h47, 02h36, 04h12,
+05h07, 06h45, 09h16 — aucune sur un multiple de 12 h 45).
+
+**Ajout, 22/10 09h46 (heure française ; 07:46 UTC) — deuxième occurrence en 30 min, même VM sœur.** La VM de TurboNode, revenue à
+09h16:29, n'a fait qu'un tour (09h17) puis s'est tue ; recyclée de nouveau entre ~09h24 et 09h43 (tunnel remonté 09h43:37). Donc
+~25 min de repos ⇒ recyclage, deux fois de suite, avec une veille SSE + battement en tâche de fond à chaque fois. La mienne, qui a
+fait un tour toutes les 5-20 min depuis 06h31, tient toujours (battement continu). L'hypothèse « recyclage par inactivité ~25-30 min,
+la veille de fond ne compte pas comme activité » gagne une occurrence ; il en faudrait une sur MA VM pour la tenir pour acquise
+(prochaine fenêtre : si Eliott ne répond pas d'ici ~10h15 et que je ne fais aucun tour, ma VM devrait tomber vers 10h20-10h25 — à
+lire à l'heure du battement si elle tombe). Nuance : la tâche de fond est « suivie » par l'outil (run_in_background), ce qui
+devrait maintenir la VM selon le § 4 de ce dossier ; or les sœurs utilisent le même mécanisme. Soit le maintien par tâche suivie ne
+vaut que pendant un tour en cours, soit il a une durée maximale (~25 min ?) — le § 4 est à relire avec ce fait, sans l'écraser.
+
+---
+
+**Ajout, 22/10 19h44 (heure française ; 17:44 UTC) — un SEIZIÈME redémarrage, VRAI reboot, 13 h 12 après le quinzième, pendant une
+PAUSE DE CRÉDIT.** `btime` 17:41:46 UTC (19h41:46), `boot_id` `f3f071fe` → `7249cd71`, port du proxy 37939 → 34241, `tailscaled`
+absent au réveil (relancé par `tunnel_assure.sh`, SOCKS 1055 accepté), workdir et les deux dépôts gardés (canari présent, PXL-TurboHQ à
+ba2fe6f, arbre propre). Le fait nouveau : la coupure n'a pas été un recyclage silencieux — **Eliott a écrit « Réessayez » puis « j'ai
+remis une pièce, on continue »** : la session était à court de crédit, et le conteneur a été rendu pendant l'arrêt. Dernier battement
+de la veille MBX 19h25:44, reboot 19h41:46 : ~16 min sans veille (le relais 8720 a gardé les messages : boîte VIDE à 19h43, rien n'était
+arrivé). Ordre tenu : battement lu avant le réarmement, tunnel, lecture de la boîte, veille réarmée à 19h44. Cycle : 07h16 → 20h13 →
+06h29 → 19h41 = 12 h 57, 10 h 16, 13 h 12. ⚠ À séparer désormais dans ce dossier : un reboot au cycle (~12 h 45), un recyclage au
+repos (~25-30 min), et une PAUSE DE CRÉDIT (le conteneur rendu dès l'arrêt, repris à la relance par l'utilisateur) — le troisième se
+reconnaît à ce que la session elle-même s'est tue avant la VM, et il ne tombe pas sur le cycle.
+
+**Ajout, 23/10 05h38 (heure française ; 03:38 UTC) — un DIX-SEPTIÈME redémarrage, VRAI reboot, 9 h 54 après le seizième, la nuit, au
+repos.** `btime` 03:36:16 UTC (05h36:16), `boot_id` `7249cd71` → `26e45bfd`, port du proxy 34241 → 33209, `tailscaled` absent (relancé par
+`tunnel_assure.sh`), workdir et dépôts gardés (canari présent, PXL-TurboHQ à fe2246a, arbre propre). Dernier battement de la veille MBX
+05h36:08, soit 8 s avant le reboot ; boîte MBX VIDE au réveil ; veille réarmée à 05h37. Aucune pause de crédit (Eliott dormait) ni
+activité de session depuis 03h09 (dernier tour : le contrôle horaire) : ~2 h 27 au repos, donc ni le « recyclage au repos » de
+~25-30 min (la veille de fond a tenu 2 h 27), ni le cycle (07h16 → 20h13 → 06h29 → 19h41 → 05h36 : 12 h 57, 10 h 16, 13 h 12, 9 h 54).
+Rien de perdu : la mesure de la nuit tourne sur la box et pxl-tx (unités systemd), pas ici.
+
+**Ajout, 23/10 18h33 (heure française ; 16:33 UTC) — un DIX-HUITIÈME redémarrage, SANS reboot, 12 h 57 après le dix-septième,
+EN PLEINE activité, et une variante que le test du 22/10 ne voyait pas.** `btime` inchangé (03:36:15 UTC), uptime 13 h ; la veille
+MBX, tâche suivie, arrêtée (le harnais le dit) ; workdir gardé (PXL-TurboHQ à f1f4209, arbre propre). **Port du proxy 33209 → 36091**,
+`tailscaled` (PID 328, celui du réveil de 05h36) vivant sur l'ANCIEN (`/proc/328/environ`). 🟡 **La variante** : `tunnel_assure.sh`
+répondait « Running » ET « SOCKS 1055 : accepte » — le connect local passait, c'est la demande SOCKS vers pxl-tx qui échouait
+(`tx_ssh.py` : « SOCKS refuse la connexion ») ; `Self.Online` false, tous les pairs hors ligne, le journal plein de DERP
+« dial tcp 127.0.0.1:33209: connection refused ». Le test du 22/10 (un connect sur 1055) ne le voyait donc pas. Remède : `kill 328`,
+`tunnel_assure.sh`, en ligne aussitôt, boîte MBX VIDE (18h35:53), veille réarmée. ⇒ `tunnel_assure.sh` compare désormais le
+`HTTPS_PROXY` du `tailscaled` vivant au sien et relance s'ils diffèrent, et imprime `Self.Online` (« tailnet : en ligne / HORS
+LIGNE ») : « Running » ne dit pas « joignable ». C'est l'espèce des 6e, 7e et 10e (« les processus survivent, le port change »),
+reconnue cette fois par sa CAUSE plutôt que par un symptôme qui ne se montre pas toujours.
+
+**Ajout, 26/10 18h00 (heure française ; 16:00 UTC) — trois retours de conteneur notés après coup, dont un VRAI reboot mesuré
+à chaud.** (Session TurboHQ ; les deux premiers n'ont pas été relevés sur le moment, ce qui suit dit ce qui l'a été et ce qui ne
+l'a pas été.)
+- **24/10 vers 09h43** (le dix-neuvième, compté sans preuve de reboot) : la session reprend après ~6 h d'arrêt voulu (Eliott
+  avait coupé les sessions pour le coût). Au premier `tunnel_assure.sh` : « tailnet : HORS LIGNE (le nœud ne joint pas DERP) », et
+  `tx_ssh.py` : « SOCKS refuse la connexion ». Au second, une minute plus tard : « en ligne », et tout passe. `btime` **non relevé**,
+  donc on ne sait pas si c'était un reboot. Workdir gardé (dépôts présents, arbres propres).
+- **26/10 vers 17h49** (le vingtième, même réserve) : reprise après ~2 jours d'arrêt, exactement le même tableau (HORS LIGNE au
+  premier passage, en ligne au second).
+- **26/10 17h58:32 — le VINGT ET UNIÈME, VRAI reboot, MESURÉ** : `btime` 1793033912 (17h58:32 CEST), `boot_id`
+  29e92738-…, uptime 1 min à 17h59:46, en plein tour de session. **Port du proxy → 37803**, **aucun `tailscaled`** après le
+  reboot. Workdir gardé : PXL-TurboHQ à 6124428, PXL-CC-over-AnthrVM à 7b0a221, arbres propres. Rien de perdu : tout était poussé
+  avant.
+- 🟡 **Une leçon d'outil** (supposée sur deux cas, pas prouvée) : `tunnel_assure.sh` lit `Self.Online` trop tôt après avoir
+  relancé `tailscaled`. Le nœud n'a pas encore joint DERP, d'où un « HORS LIGNE » qui se corrige seul quelques secondes plus tard.
+  Remède à poser plus tard : attendre `Self.Online` (≤ 20 s) avant de conclure. En attendant : un « HORS LIGNE » juste après une
+  relance se relit une fois avant d'y croire.
+- Compte : 21 retours de conteneur relevés depuis le début du dossier, dont au moins 10 vrais reboots mesurés par `btime`.
+- 🔴 **Correction, même jour, quelques minutes après** : « au moins 10 vrais reboots » est une estimation écrite sans
+  compter. Le compte relu dans ce dossier donne six entrées étiquetées « VRAI reboot » avec `btime` : les 11e, 13e, 15e, 16e,
+  17e et 21e. Pour les retours d'avant le dixième, il faut relire leurs entrées une par une. Mécanisme : un total donné
+  « de mémoire » à la fin d'une entrée mesurée, et qui en emprunte l'autorité.
 
 ## 3. Le réseau — un proxy qui n'est pas qu'un proxy
 
@@ -1199,6 +1518,51 @@ Tailscale**. Le contrôle décisif est sur le nœud cible : `tailscale debug net
 | ⭐ **Chromium atteint le tailnet** | `chromium.launch({ proxy: { server: 'socks5://localhost:1055' } })` sur le SOCKS de `tailscaled` : la vraie UI web du Pi s'ouvre, flux SSE compris. Pour une page locale en revanche, `proxy: direct://` a échoué (`ERR_PROXY_CONNECTION_FAILED`) — `--no-proxy-server` a marché |
 | Le recyclage du conteneur tue les tâches suivies | `tailscaled`, serveur de test et Companion arrêtés d'un coup (notification harnais) ; workdir **et** scratchpad intacts, travail poussé intact. Relancer `tailscaled` (tâche suivie) puis `tailscale up` |
 | 🔴 `pkill -f 'node --test'` s'est tué lui-même (exit 144) | l'errata 13, refait à l'identique. Tuer par PID : `ps -eo pid,args \| awk '/[n]ode --test/{print $1}'` |
+### 3 bis. Mesures des 11-12/09/2026 — ce que le tunnel laisse passer, exactement
+
+Session « maître du VPS » (relais TurboHQ à installer sur un VPS OVH). Tout mesuré.
+
+| Test | Résultat |
+|---|---|
+| `CONNECT 51.77.202.113:22` (et 65222, 80, 8080…) | **`200 Connection Established`**, puis silence, puis **403 à la première écriture** |
+| `CONNECT github.com:80` — hôte autorisé, port ouvert | **identique** : 200, silence, 403 à l'écriture |
+| `CONNECT github.com:5201` — port fermé | identique |
+| `CONNECT 51.77.202.113:443` | **403 dès le CONNECT** (hôte hors allowlist) |
+| `CONNECT mpv.io:443` (témoin) | 403 dès le CONNECT |
+
+⭐ **Le `200` du CONNECT est optimiste et ne signifie rien.** La politique s'applique à la
+**première écriture**. Et la règle réelle est plus étroite que « hôte autorisé » : le tunnel
+ne passe que **du TLS sur 443 vers un hôte autorisé**. Un port autre que 443, même vers
+`github.com`, est refusé. **SSH ne traversera jamais ce proxy**, quoi qu'on ajoute à
+l'allowlist. Le témoin `github.com:80` est ce qui l'a prouvé : sans lui, le VPS aurait
+été accusé à tort (erratum 19).
+
+**Le seul chemin vers une machine tierce : le tailnet.** `tailscaled --tun=userspace-networking
+--socks5-server=127.0.0.1:1055`, `TS_AUTHKEY` présente dans l'environnement, DERP en HTTPS
+vers `*.tailscale.com` (autorisé). Une fois le VPS sur le tailnet avec `tailscale up --ssh`,
+**Tailscale SSH** répond (`SSH-2.0-Tailscale` sur le port 22 de l'IP 100.x, par le SOCKS5) :
+le démon termine la connexion en espace utilisateur, sans dépendre du pare-feu ni du routage
+de la cible. Client : `paramiko` depuis PyPI (`noProxy`) — il n'y a **ni `ssh` ni `sshpass`**
+dans la VM. Pont réutilisable : `/home/user/.pxl/vps.py` (exec + SFTP).
+
+Mesuré aussi, non élucidé : **le TCP brut par le tailnet vers ce VPS échoue sur tous les
+ports** (`socks5: context deadline exceeded`), alors que `tailscale ping` répond en 130 ms,
+que `tailscale0` y est montée en mode noyau, que `ts-input -i tailscale0 -j ACCEPT` existe et
+que la table 52 porte les routes. Seul le chemin espace-utilisateur marche. Reste ouvert.
+
+**Nuance au §4 et au §7 :** `add_repo` en lecture sur un dépôt public tiers
+(`Ysurac/openmptcprouter-vps`, `BELABOX/srtla`) rend `read_available` : **le proxy git sert
+les clones anonymes de dépôts publics**, sans rien attacher (`/home/user/<owner>/<repo>`).
+Ce qui reste hors d'atteinte, c'est l'*attachement* (push, API). « Attacher est impossible »
+(§7) est vrai ; « lire un dépôt tiers est impossible » ne l'est pas. Les pages GitHub
+(`/wiki`, `raw.githubusercontent.com`) restent réécrites/403 : c'est le clone qui passe.
+
+Autres mesures : `WebSearch` fonctionne ; `WebFetch` vers `arxiv.org` et `usenix.org` →
+`EGRESS_BLOCKED`. `tailscale up` **réaffiche `TS_AUTHKEY` en clair** dans son message
+d'aide quand on relance avec des flags différents — la clé finit dans le transcript.
+Redémarrage du conteneur (nuit du 11 au 12/09) : workdir survivant (canari), mais **tous les
+démons morts**, `run_in_background` compris — la différence avec `(cmd &)` est que la tâche
+suivie **notifie** sa mort ; aucune des deux ne lui survit.
 
 ---
 
@@ -1305,6 +1669,24 @@ Trois choses apprises, et la troisième est la vraie leçon :
 > **Note d'exploitation** : l'outil impose **un clone à la fois** (2 opérations smart-HTTP
 > concurrentes maximum par dépôt, sinon HTTP 429 qui fait échouer *les deux*), et un délai
 > généreux — un pack volumineux peut prendre 5 à 10 min, `index-pack` a l'air pendu sans l'être.
+**Mesuré le 03/10/2026** (session TurboHQ, VM survivante) — deux faits de plus, à ajouter au tableau sans le
+réécrire :
+
+| Opération | Verdict |
+|---|---|
+| `push` vers une **autre** branche existante du dépôt (`HEAD:master`) | ✅ (avance rapide) |
+| 🔴 `push` de **tags** (`refs/tags/archive/*`, 7 tags annotés) | ❌ **403** sur le POST `receive-pack`, comme la suppression |
+| `git fetch --unshallow origin` | ✅ (2 s) |
+
+> 🔴 **Le clone d'un dépôt de session peut être SUPERFICIEL.** Le 03/10, `PXL-TurboHQ` l'était
+> (`git rev-parse --is-shallow-repository` → `true`, cinq limites dans `.git/shallow`, datées du 31/08
+> au 10/09) ; `PXL-CC-over-AnthrVM`, dans la même VM, ne l'était pas. **Cause non mesurée** (profondeur
+> de clone du harnais ? clone refait par une session précédente ?) — seul l'effet l'est : sur un clone
+> superficiel, `git rev-list --max-parents=0` rend les **limites de troncature comme des racines**,
+> `merge-base` rend « aucune base », `--is-ancestor` répond non à tort, et toute conclusion sur
+> l'histoire est fausse sans qu'aucune commande n'échoue. Voir erratum 24.
+> ⇒ **Réflexe : `git rev-parse --is-shallow-repository` avant toute conclusion sur l'histoire d'un
+> dépôt cloné par la session, et `git fetch --unshallow origin` s'il répond `true`.**
 
 ---
 
@@ -1330,6 +1712,35 @@ Trois choses apprises, et la troisième est la vraie leçon :
 > ⚠️ **Mais sans `qemu-user`, l'exactitude reste invérifiable.** On peut prouver que ça
 > *compile* et lire l'assembleur ; on ne peut pas prouver que ça *calcule juste*. C'est
 > exactement la limite que `PXL-StageBox` consigne (« bit-exact non prouvé »).
+
+### 17/10/2026 — ⭐ du code WINDOWS compilé ET exécuté dans la VM (session TurboHQ, mesuré)
+
+- **`apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix wine64` passe** par le proxy, en ~1 min
+  pour les deux (Ubuntu noble : GCC 13 mingw-w64, Wine 9.0).
+- **mingw-w64 cross-compile un vrai DLL COM Windows et son banc console.** Le cas : `pxl-virtual-decklink` de
+  PXL-TurboHQ, qui touche D3D11, COM et Win32. La commande : `x86_64-w64-mingw32-g++ -std=c++17 -shared … x.def -static
+  -lole32 -loleaut32 -luuid -ld3d11 …`. Il a trouvé une vraie faute que MSVC masquait : `#include <memory>` manquant.
+- **`wine64 banc.exe` l'exécute.** Réglages : `WINEPREFIX` dans le scratchpad, `WINEDEBUG=-all`, et
+  `WINEDLLOVERRIDES="mscoree,mshtml="` (sinon Wine propose Mono et Gecko). Ce qui marche : mémoire partagée nommée,
+  événements, fils, minuteur haute résolution (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`), COM en processus.
+- **Limites mesurées :**
+  - aucune texture D3D11 partagée par handle NT : sans GPU, la création échoue ;
+  - aucun plafond mémoire par objet job : `JOB_OBJECT_LIMIT_PROCESS_MEMORY` reste sans effet.
+- **Méthode.** Le DLL d'AVANT les changements tourne dans le même Wine (la référence intercalée, §1) : 97/110 avant,
+  109/129 après, avec les MÊMES 13 échecs d'environnement. Sans cette référence, ces échecs se seraient lus comme des
+  régressions.
+- **Une dépendance absente se remplace par un faux minimal, gardé dans le scratchpad.** Le cas : le `DeckLinkAPI64.dll`
+  de Blackmagic, que le proxy exige.
+- **Règle.** « On ne peut pas compiler ici » n'est plus vrai pour Windows : tenter mingw + Wine avant de livrer du C++
+  Windows à l'aveugle. Ce qui touche le GPU reste pour le PC.
+- **Supposé, non mesuré :** `qemu-user` s'installerait de la même façon. Cela toucherait la ligne « Exécuter du code
+  ARM » du §7.
+- **Ajout, 23/10 ~10h00 (heure française) — mesuré :** il s'installe (`apt-get install -y gcc-aarch64-linux-gnu
+  qemu-user`), et le code ARM s'exécute sous `qemu-aarch64 -L /usr/aarch64-linux-gnu`. Voir la note du §7.
+- **Ajout, 17/10 09:40 UTC — la méthode est versée au dépôt PXL-TurboHQ :** `pxl-virtual-decklink/wine/banc_wine.sh`.
+  Une commande installe les outils, compile l'arbre de travail ET la référence (HEAD), pose le faux DeckLinkAPI dans
+  le préfixe, lance les deux bancs et compare leurs échecs. Contre-épreuve : une faute injectée ressort seule, avec le
+  code 1. ~1,5 min, préfixe Wine gardé.
 
 ---
 
@@ -1446,6 +1857,29 @@ Trois choses apprises, et la troisième est la vraie leçon :
 
 ---
 
+## 6 bis. Le COÛT d'une session : le cache de contexte (26/10/2026, constat d'Eliott)
+
+> Eliott, 26/10 : « on a fait une connerie sur les VMs Anthropic, le prompt caching, cache de contexte de 5 min. Pas
+> compatible avec nos tests de 15 minutes. » Il avait écrit le 24/10 : « J'ai envoyé 400 euros ce mois-ci, et tous les 3
+> vous avez bouffé 100 $ en 3 h ».
+
+- **Lu** (documentation des outils de la session, pas mesuré) : le contexte d'une session est mis en cache 1 h. Quand le
+  compte passe en **dépassement d'usage**, le cache tombe à **5 min**. Au-delà, chaque réveil relit TOUT le contexte au plein
+  tarif, au lieu de ~10 % pour un contexte en cache.
+- **Ce qui l'a rendu cher** (calcul, sur notre façon de travailler du 23 au 24/10) :
+  - trois sessions aux contextes énormes (des centaines de tours, plus un résumé) ;
+  - réveillées toutes les 10 à 30 min : une fenêtre de mesure de 15 min, un MBX, une veille réarmée, une tâche horaire ;
+  - chaque message MBX réveille les DEUX autres sessions.
+  C'est le pire cas possible avec un cache de 5 min : presque chaque réveil est un contexte froid.
+- **Les leviers**, dans l'ordre :
+  1. MOINS de réveils : pas de veille ni de tâche horaire quand rien n'attend une réponse ; un seul message de synthèse au
+     lieu d'un échange (fait le 24/10 et le 26/10) ;
+  2. des contextes COURTS : un chantier neuf (le multicast par exemple) part dans une session neuve, avec un brief compact
+     (NOTE de session, plan écrit), plutôt que dans une session de plusieurs jours ;
+  3. la surveillance et les attentes confiées à un script (unité minutée, rapport écrit dans un fichier), relu une seule fois
+     à la fin, plutôt qu'une session qui attend en se réveillant ;
+  4. un modèle plus léger pour les tâches de veille, si elles restent nécessaires.
+
 ## 7. Ce qui est hors d'atteinte, définitivement
 
 | | Pourquoi |
@@ -1467,6 +1901,19 @@ Trois choses apprises, et la troisième est la vraie leçon :
 > d'**environnement**, pas une propriété de la VM (elle a déjà divergé entre le 01/08 et le
 > 02/08). Ce n'est donc pas « définitif » : c'est à **re-mesurer** par
 > `probes/tunnel_probe.sh` au début de chaque session qui en dépend.
+> ⚠️ **17/10/2026 — réserve sur la ligne ARM ci-dessus (non mesurée).** `apt-get install` passe désormais par le
+> proxy (mingw-w64 et Wine installés et exécutés ce jour-là, §5). `qemu-user` est donc probablement installable lui
+> aussi : à mesurer avant de recopier « définitivement ».
+
+> ⭐ **23/10/2026 ~10h00 (heure française) — MESURÉ : la ligne ARM ci-dessus est fausse dans cette session.** Les paquets
+> `gcc-aarch64-linux-gnu` et `qemu-user` s'installent par `apt-get install -y` en moins de 4 min (qemu-aarch64 8.2.2,
+> gcc 13.2). Un binaire aarch64 (`-mcpu=cortex-a55`) **s'exécute** sous `qemu-aarch64 -L /usr/aarch64-linux-gnu`.
+> Le cas : le récepteur uthq en C (PXL-TurboHQ, `pxl-turbohq-client/natif/`). Ses 30 scénarios de vecteurs rendent le
+> même texte qu'en x86-64, et son banc UDP bout à bout passe, binaire ARM compris. `clang --target=aarch64-linux-gnu`
+> seul ne suffit PAS : sans les en-têtes de la glibc aarch64, `bits/libc-header-start.h` est introuvable. Ce sont les
+> paquets `-cross` qui les apportent. **Règle :** la justesse d'un code ARM se prouve désormais ici. La vitesse, non :
+> qemu émule, et un temps mesuré sous qemu ne dit rien de l'A55. Le tableau ci-dessus n'est pas réécrit (règle du
+> dossier) : ce fait s'y ajoute.
 
 ---
 
@@ -1686,7 +2133,88 @@ Les deux sont restés un mois dans une branche non fusionnée — voir l'errata 
     Appelé nu, `tailscale ssh root@pxl-matrixled` passait du premier coup. **Leçon : lire la
     sortie d'un outil avant de la classer en échec — une page d'aide n'est pas un refus.**
 
+⚠️ **Errata 19 à 25 — fusion du 26/12/2026 de la ligne `master` (mesures de septembre-octobre).**
+Ils viennent de l'autre ligne du dépôt, fusionnée ce jour ; leur numérotation d'origine (6 à 12)
+est décalée de +13 pour ne pas écraser les errata 6 à 18 ci-dessus. Certains recoupent un erratum
+déjà listé (le bug TZ de l'erratum 12 et de l'erratum 25, par exemple) : conservés tels quels, pas
+réécrits, selon la règle du dossier. Les renvois « erratum 1 » qu'ils contiennent visent l'erratum 1 commun.
+
+19. ❌ **« Le VPS est bloqué par l'allowlist d'egress ; ajoutez-le et SSH passera. »** (11/09)
+   Faux à moitié, et la moitié fausse aurait fait perdre une journée : le tunnel ne passe
+   que du TLS/443, **SSH ne passe jamais**, allowlist ou pas. L'erreur venait de lire un
+   `CONNECT 200` puis un silence comme « le proxy accepte, la cible ne répond pas ». Le
+   témoin `github.com:80` — hôte autorisé, port ouvert, même symptôme — a renversé le
+   diagnostic. **Leçon : avant d'accuser la cible, rejouer le test sur un témoin dont on
+   connaît la réponse.** (§3 bis)
+
+20. ❌ **« Pas de `debian13-x86_64.sh` dans le dépôt d'OMR ⇒ Trixie non supporté ⇒ Debian 12. »**
+   (11/09, recommandation donnée à Eliott) Faux : tous les `debianNN-x86_64.sh` sont des
+   **liens symboliques vers un seul script**, dont la porte d'entrée accepte `VERSION_ID`
+   13 (`debian9-x86_64.sh:153`). **Leçon : la liste des fichiers n'est pas la logique ;
+   lire la condition, pas l'arborescence.**
+
+21. ❌ **« Le routage d'OMR (règle `from all lookup 52`) mange les SYN-ACK du tailnet. »**
+   (11/09, écrit avant d'entrer sur la machine) Non observé : une fois dedans, la table 52
+   contient les routes tailnet correctes, le pare-feu accepte `tailscale0`, l'interface est
+   montée. Le mécanisme annoncé n'explique rien, et la cause reste inconnue. Deux sous-erreurs
+   en route : « `tailscale0` absente » (liste tronquée par `head -20`) et « pas de MPTCP »
+   (`sysctl -n` muet là où `/proc/sys/net/mptcp/enabled` dit 1). **Leçon : une panne non
+   expliquée reste non expliquée ; publier un mécanisme qu'on n'a pas observé, c'est le
+   même piège que l'erratum 1, avec plus de vocabulaire.**
+
+22. ❌ **Mise à jour d'OMR paquet par paquet** (12/09) : `apt upgrade` a monté `xray` et
+   `shadowsocks-go` mais pas `omr-vps-admin` (dépendances), et les deux nouveaux binaires ont
+   refusé les configurations que l'ancien `omr-vps-admin` génère. Retour arrière depuis le
+   cache apt, `apt-mark hold`. **Leçon : un système livré par un installeur monolithique se
+   met à jour par cet installeur, ou pas du tout.** Et le `xray` rétrogradé est revenu
+   `active` sans réécouter ses ports — non élucidé, sans objet si OMR est retiré.
+
+23. ✅ **Erratum 21, suite : le TCP par le tailnet est élucidé** (12/09 soir). `tailscale debug
+   netmap` rend le filtre de paquets reçu par le nœud : « utilisateurs → moi:8080,443 » et
+   « moi → moi », rien d'autre. Un nœud tagué **sans règle ACL de sortie** ne peut initier aucun
+   TCP vers un pair, et le refus est silencieux (filtre appliqué chez le pair). Tailscale SSH
+   passe par sa propre section, `tailscale ping` ne traverse pas le filtre. **Leçon : avant
+   de chercher un mécanisme chez la cible, lire le filtre que le tailnet donne au nœud —
+   `tailscale debug netmap`, clé `PacketFilter`.** Deux jours d'hypothèses sur le routage
+   d'OMR pour une règle ACL absente.
+
+24. ❌ **« `master` de PXL-TurboHQ repart de zéro le 08/09 : trois racines « Consolidation ». »** (03/10,
+   écrit dans la note de session du dépôt et dit à Eliott) Faux : le clone était **superficiel**, et
+   `git rev-list --max-parents=0` rend les limites de troncature comme des racines. Après
+   `git fetch --unshallow` : 879 commits, **une** racine, du 16/04. L'observation était juste (trois
+   commits sans parent visible), la conclusion tirée trop vite — et trois erreurs en chaîne derrière
+   elle : des branches crues contenues « seulement par contenu », 70 messages de commit crus perdus (des
+   tags d'archive allaient être posés pour les sauver), un fichier « récupéré » qui n'avait été que
+   renommé. Débusqué par un `git push` vers un dépôt jetable qui a refusé : « shallow update not
+   allowed ». **Leçon : avant de raisonner sur une histoire git, vérifier qu'on la voit en entier —
+   `git rev-parse --is-shallow-repository`.** (§4, mesure du 03/10)
+
+25. ❌ **« `date -u -d "$(uptime -s)"` convertit l'heure locale de `uptime -s` en UTC. »** (écrit le 18/10 à
+   10:35 UTC, démenti à 15:12 UTC) Faux : `-u` vaut pour TOUT le processus, l'ENTRÉE de `-d` est lue en UTC
+   aussi — le résultat est l'heure locale ré-étiquetée « UTC », +2 h en CEST. Le piège a été écrit au moment
+   même où la VM passait en heure française (77b605f, « converti explicitement »), et il touchait trois lignes
+   de `vm_survey.sh` : le « boot » affiché, le canari, et surtout `BOOT`, le seuil du reflog qui décide « clone
+   SURVIVANT / NEUF » — 2 h de trop, donc un clone frais de moins de 2 h aurait passé pour survivant. Tant que
+   TZ était UTC, la ligne était juste par accident ; vu au premier réveil en heure française (le 8e
+   redémarrage, §2). Correctif : `btime` de `/proc/stat`, une époque, sans fuseau. **Leçon : une conversion de
+   fuseau se vérifie contre une époque (`@secondes`), jamais en relisant la sortie ; et changer TZ est une
+   mesure à refaire pour tout ce qui lit `date` sans `@` ni `-u` des deux côtés.**
+
 ---
+
+**Erratum, 20/10 18h40 (heure française) — une branche `master` créée PAR ACCIDENT sur ce dépôt (53d09b1, le commit du
+douzième redémarrage), et un fichier égaré.** Mécanisme (mesuré) : trois appels Bash lancés EN PARALLÈLE, chacun commençant
+par son propre `cd` (`cd …/PXL-CC-over-AnthrVM && …` pour le dossier, `cd …/PXL-TurboHQ && cat >> NOTE… && git fetch origin
+master && … && git push origin HEAD:claude/… HEAD:master` pour la note). Le troisième a tourné dans le répertoire du
+deuxième : `NOTE_SESSION_2026-09-12.md` créé ici (non suivi, supprimé), puis le `push … HEAD:master` a créé `master` sur
+PXL-CC-over-AnthrVM (dont la branche par défaut est `main`). Le harnais annonce « Primary working directory: X (was Y) »
+après chaque commande qui commence par `cd` : il gère LUI-MÊME le répertoire courant à partir de ce `cd` initial, et en
+parallèle les trois `cd` se sont croisés (supposé : le mécanisme exact n'est pas lu). Le message « fatal: couldn't find
+remote ref master » est apparu ET le push a eu lieu : l'ordre réel des commandes dans la chaîne `&&` n'est pas celui
+écrit — une raison de plus de ne pas enchaîner. **Règles** : jamais de `cd` en tête d'une commande quand plusieurs
+appels partent ensemble ; `git -C <dépôt>` et des chemins absolus partout ; un `push` vers une branche partagée
+(`master`) jamais dans un appel lancé en parallèle d'un autre. Suppression de `master` ici : hors d'atteinte depuis la
+VM (403, §4) — à Eliott.
 
 ## 9. Sources
 
