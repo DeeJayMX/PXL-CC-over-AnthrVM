@@ -83,11 +83,11 @@ fi
 # n'atteint plus le proxy est le pire cas : il a l'air sain et ne relaie rien.
 # On le tue explicitement plutôt que d'espérer qu'il se répare.
 PROXY_PORT=$(printf '%s' "${HTTPS_PROXY:-}" | sed -n 's#.*:\([0-9]\+\)/*$#\1#p')
-if [ -n "$PROXY_PORT" ] && pgrep -f "tailscaled --tun=userspace-networking" > /dev/null 2>&1; then
+if [ -n "$PROXY_PORT" ] && pgrep -f "tailscaled .*--socket=$ICI/.tailscale/ts.sock" > /dev/null 2>&1; then
   if grep -aq "connect: connection refused" "$ICI/.tailscale/tailscaled.log" 2>/dev/null \
      && ! grep -aq ":$PROXY_PORT" "$ICI/.tailscale/tailscaled.log" 2>/dev/null; then
     dire "⚠️ tailscaled tourne avec un proxy périmé (actuel : $PROXY_PORT) — on le relance"
-    ps -eo pid,args | awk '/[t]ailscaled --tun=userspace-networking/ {print $1}' \
+    ps -eo pid,args | awk -v s="$ICI/.tailscale/ts.sock" '/[t]ailscaled --tun/ && index($0, s) {print $1}' \
       | while read -r p; do kill "$p" 2>/dev/null; done
     sleep 3
     rm -f "$ICI/.tailscale/ts.sock"
