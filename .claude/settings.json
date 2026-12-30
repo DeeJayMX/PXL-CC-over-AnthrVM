@@ -1,4 +1,5 @@
 {
+  "promptCacheTtl": "1h",
   "hooks": {
     "SessionStart": [
       {

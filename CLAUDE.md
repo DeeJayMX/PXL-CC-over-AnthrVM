@@ -20,6 +20,13 @@ bash probes/vm_survey.sh --canary
 
 Le canari présent ⇒ workdir survivant. Absent ⇒ VM neuve.
 
+**L'heure (18/10/2026, Eliott : « je dois ajouter 2 h à chaque fois »).** La VM est en **UTC**, sans démon NTP (l'heure
+vient de l'hôte, juste à la seconde — `vm_survey.sh`, section Horloge). Les machines du réseau (pxl-tx, la box) sont
+en **Europe/Paris**. Pour Eliott, toute heure s'écrit en **heure française** ; si `date` répond encore en UTC
+(`TZ` non posé par l'environnement), `ln -sf /usr/share/zoneinfo/Europe/Paris /etc/localtime` pour la session
+(`~/.bashrc` ne sert à rien : le shell de l'outil ne le lit pas). Dans un script, `date -u` quand c'est de l'UTC
+qu'on veut, et le dire (`uptime -s` parle toujours en heure locale).
+
 ## La règle de rédaction, et elle est inhabituelle
 
 ⚠️ **Une VM n'est pas l'autre.** Le silicium, les ports du proxy et les révisions d'outils
@@ -203,10 +210,14 @@ Détaillé dans `DOSSIER_VM.md` §4 et §7 — les pièges qui coûtent le plus 
   `playwright install`.
 - **ARM** : `clang --target=aarch64-linux-gnu` compile sans cross-toolchain, mais il n'y a pas de
   `qemu-user` ⇒ **rien d'ARM ne peut être exécuté**. La correction se prouve, l'exactitude non.
+  ⭐ **Ajout 23/10 (mesuré)** : `apt-get install -y gcc-aarch64-linux-gnu qemu-user` passe, et le code ARM s'exécute
+  sous `qemu-aarch64 -L /usr/aarch64-linux-gnu`. L'exactitude se prouve donc aussi ; la vitesse, jamais sous qemu
+  (DOSSIER_VM §7).
 - **Aucune mesure de perf n'est comparable entre deux sessions** — le CPU change. Seuls les
   rapports le sont, avec référence réintercalée dans la même VM.
 
 ## Documents PXL liés
 
 `PXL-StageBox/jpegxs-arm/README.md` — le banc dont la méthode (référence intercalée) est
-justifiée *a posteriori* par le §1 d'ici · `PXL-Tape` — dépôt d'origine des notes.
+justifiée *a posteriori* par le §1 d'ici · `PXL-Tape` — dépôt d'origine des notes ·
+`PXL-MBX/ONBOARDING.md` — faire entrer un nouvel agent dans le réseau PXL (tunnel, boîte MBX, veille, règles), 31/10/2026.
